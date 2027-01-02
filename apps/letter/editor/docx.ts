@@ -1988,6 +1988,9 @@ function importParagraphFormats(root: Element) {
       indLeft,
       indRight,
       indFirst,
+      contextual,
+      markSize,
+      styleSize,
     ] = m;
     text.data = text.data.replace(all, "");
     const block = text.parentElement?.closest<HTMLElement>(
@@ -2017,6 +2020,19 @@ function importParagraphFormats(root: Element) {
         block.style.marginTop = `${top}pt`;
         block.style.marginBottom = `${bottom}pt`;
       }
+    } else if (block.tagName === "LI" && contextual && !ownSpacing) {
+      // Word's list styles add no space between their items ("don't add
+      // space between paragraphs of the same style"), and the last item's
+      // space after under the list
+      block.style.marginBottom = "0pt";
+      const list = block.parentElement;
+      if (
+        list &&
+        /^(UL|OL)$/.test(list.tagName) &&
+        !list.parentElement?.closest("li") &&
+        block === list.lastElementChild
+      )
+        list.style.marginBottom = `${Math.max(0, Number(after))}pt`;
     } else if (block.tagName === "LI" && ownSpacing) {
       // A numbered clause keeps the space it sets; other items stay close
       const top = Number(before);
@@ -2042,6 +2058,83 @@ function importParagraphFormats(root: Element) {
     }
     if (!block.textContent && !block.querySelector("img, br"))
       block.appendChild(doc.createElement("br"));
+    // Word's last line is at least as tall as the paragraph mark's size,
+    // and a blank line is only the mark
+    if (markSize && block.tagName !== "LI")
+      importMarkSize(block, Number(markSize), markSize === styleSize);
+  }
+}
+
+/**
+ * A paragraph's size as Word measures its lines: a blank line takes its
+ * paragraph mark's size. When all its text has a size of its own, the
+ * block takes the largest (Letter's 11pt would make every line as tall as
+ * 11pt text) and a mark bigger than that only lifts the last line
+ * (--mark-size, DocumentEditor.css), as in Word. Otherwise text without a
+ * size takes the block's: the mark's when it is the style's size.
+ */
+function importMarkSize(block: HTMLElement, mark: number, styleMark: boolean) {
+  const heading = /^H[1-6]$/.test(block.tagName);
+  if (!block.textContent?.trim()) {
+    if (mark !== 11 && !block.querySelector("img"))
+      addStyle(block, `font-size: ${mark}pt`);
+    return;
+  }
+  const sized = textSizes(block);
+  if (sized) {
+    const largest = Math.max(...sized);
+    if (heading || largest !== 11) addStyle(block, `font-size: ${largest}pt`);
+    if (mark > largest) addStyle(block, `--mark-size: ${mark}pt`);
+  } else if (styleMark && (heading || mark !== 11))
+    addStyle(block, `font-size: ${mark}pt`);
+}
+
+/** The sizes of all a block's text, in points, or undefined if some has none. */
+function textSizes(block: Element): number[] | undefined {
+  const walker = block.ownerDocument.createTreeWalker(block, 4);
+  const sizes: number[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent?.trim()) continue;
+    let size: number | undefined;
+    for (
+      let el = n.parentElement;
+      el && el !== block && size === undefined;
+      el = el.parentElement
+    )
+      size = cssSizeToPt((el as HTMLElement).style.fontSize) || undefined;
+    if (size === undefined) return undefined;
+    sizes.push(size);
+  }
+  return sizes.length ? sizes : undefined;
+}
+
+/**
+ * A paragraph or heading whose text is all one font (as Word's style or
+ * its runs set it) takes that font itself, so its line is measured in it:
+ * otherwise the line box is also measured in Letter's body font, and
+ * mixing two makes every line a little taller than Word's.
+ */
+function importBlockFonts(root: Element) {
+  for (const block of Array.from(
+    root.querySelectorAll<HTMLElement>("p, h1, h2, h3, h4, h5, h6"),
+  )) {
+    if (block.style.fontFamily) continue;
+    const families = new Set<string>();
+    const walker = root.ownerDocument.createTreeWalker(block, 4);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent?.trim()) continue;
+      let family = "";
+      for (
+        let el = n.parentElement;
+        el && el !== block && !family;
+        el = el.parentElement
+      )
+        family = el.style.fontFamily;
+      families.add(family);
+    }
+    const [family] = families;
+    if (families.size === 1 && family)
+      addStyle(block, `font-family: ${family}`);
   }
 }
 
@@ -2277,8 +2370,18 @@ async function documentTableWidths(
  * than the text no longer stretches across it. Skipped when the tables
  * don't match up.
  */
-function importTablePlacements(root: Element, placements: TablePlacement[]) {
+function importTablePlacements(
+  root: Element,
+  placements: TablePlacement[],
+  wordSpacing = true,
+) {
   const tables = Array.from(root.querySelectorAll("table"));
+  // Word puts no space under a table (Letter's own tables have 8pt, which
+  // a file Letter saved keeps): the paragraph after it starts right under
+  // its last row
+  for (const table of tables)
+    if (wordSpacing && !table.parentElement?.closest("table"))
+      addStyle(table, "margin-bottom: 0pt");
   if (tables.length !== placements.length) return;
   tables.forEach((table, i) => {
     const place = placements[i]!;
@@ -2370,7 +2473,7 @@ async function importPictureSizes(root: Element, data: ArrayBuffer) {
 /** Read a .docx file into editor HTML (formatting, lists, tables, images). */
 export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   const mammoth = await import("mammoth");
-  const { data: tidied, styleMap } = await tidyDocx(arrayBuffer);
+  const { data: tidied, styleMap, letterMade } = await tidyDocx(arrayBuffer);
   const result = await mammoth.convertToHtml(
     // the browser build reads arrayBuffer, the Node build (tests) buffer
     {
@@ -2402,9 +2505,10 @@ export async function docxToHtml(arrayBuffer: ArrayBuffer): Promise<string> {
   importCellMarks(parsed.body);
   importRunFormats(parsed.body);
   importParagraphFormats(parsed.body);
+  importBlockFonts(parsed.body);
   const tableLayout = await documentTableWidths(arrayBuffer);
   importColumnWidths(parsed.body, tableLayout.widths);
-  importTablePlacements(parsed.body, tableLayout.placements);
+  importTablePlacements(parsed.body, tableLayout.placements, !letterMade);
   await importPictureSizes(parsed.body, arrayBuffer);
   importListNumbers(parsed.body);
   rejoinContinuedLists(parsed.body);

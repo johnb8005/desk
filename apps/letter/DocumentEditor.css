@@ -572,6 +572,13 @@
 }
 
 /* Tables */
+/* A Word paragraph mark bigger than its text (docx.ts importMarkSize):
+   Word's last line is as tall as the mark's size */
+.wysiwyg-editor [style*="--mark-size"]::after {
+  content: "\200b";
+  font-size: var(--mark-size);
+}
+
 .wysiwyg-editor table {
   width: 100%;
   border-collapse: collapse;
@@ -628,8 +635,9 @@
   background: #c6dafc;
 }
 
-/* Small screens: the page fills the width */
-@media (max-width: 840px) {
+/* Small screens: the page fills the width (screen only: a printed A4 page
+   is narrower than 840px too) */
+@media screen and (max-width: 840px) {
   .doc-scroll {
     padding: 0;
   }

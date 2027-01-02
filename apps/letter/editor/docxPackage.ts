@@ -724,9 +724,13 @@ function asBodyText(paragraph: string, styleBold: boolean): string {
  * rule: auto, exact or atleast) and how tall a single line of the
  * paragraph's font is, as a multiple of its size. ";i<left>:<right>:<first>"
  * gives its indents in points (first negative for a hanging indent).
+ * ";c" marks Word's "don't add space between paragraphs of the same style".
+ * ";e<mark>:<style>" gives the paragraph mark's size and its style's, in
+ * points: Word's lines are at least as tall as the mark's (a blank line is
+ * only the mark).
  */
 export const PARAGRAPH_MARK =
-  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?(?:;b([0-9A-F]{6}):([\d.]+))?(?:;i(-?[\d.]+):(-?[\d.]+):(-?[\d.]+))?\uE003/;
+  /\uE002([a-z]*);(-?[\d.]+);(-?[\d.]+)(;s)?(?:;t([\d.]+)(?::([a-z]+))?)?(?:;l(\d+):([a-z]+):([\d.]+))?(?:;b([0-9A-F]{6}):([\d.]+))?(?:;i(-?[\d.]+):(-?[\d.]+):(-?[\d.]+))?(;c)?(?:;e([\d.]+):([\d.]+))?\uE003/;
 
 /**
  * A line under the paragraph (w:pBdr bottom, a letterhead's rule) as
@@ -864,6 +868,11 @@ function paragraphMark(
     contextualOf(pPr) ?? inherited(styles, id, "contextual") ?? false;
   const ownSpacing =
     (own.before !== undefined || own.after !== undefined) && !contextual;
+  // The paragraph mark's size (its own, else its style's) and the style's:
+  // Word's last line is as tall as the mark's, a blank line all the mark
+  const styleSize = inherited(styles, id, "size") ?? styles.defaultSize;
+  const markSize = sizeOf(inner(pPr, "rPr")) ?? styleSize;
+  const sizeMark = letterMade ? "" : `;e${markSize / 2}:${styleSize / 2}`;
   // Indents: the paragraph's own, else its style's (each side on its own)
   const ownInd = indentOf(pPr);
   const left = ownInd.left ?? inherited(styles, id, "indLeft") ?? 0;
@@ -873,7 +882,7 @@ function paragraphMark(
     left || right || firstLine
       ? `;i${left / 20}:${right / 20}:${firstLine / 20}`
       : "";
-  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}${ruleMark(pPr)}${indentMark}\uE003`;
+  return `\uE002${align === "left" ? "" : align};${before / 20};${after / 20}${ownSpacing ? ";s" : ""}${tabMark(pPr)}${lineMark}${ruleMark(pPr)}${indentMark}${contextual ? ";c" : ""}${sizeMark}\uE003`;
 }
 
 /**
@@ -1351,11 +1360,11 @@ function tableLayout(xml: string, styles: Styles) {
 
 /**
  * The package with document.xml tidied for mammoth (or the same bytes),
- * and the style-map lines for its house styles.
+ * the style-map lines for its house styles, and whether Letter made it.
  */
 export async function tidyDocx(
   data: ArrayBuffer,
-): Promise<{ data: ArrayBuffer; styleMap: string[] }> {
+): Promise<{ data: ArrayBuffer; styleMap: string[]; letterMade?: boolean }> {
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(data);
@@ -1390,9 +1399,13 @@ export async function tidyDocx(
     theme,
     letterMade,
   );
-  if (fixed === main) return { data, styleMap };
+  if (fixed === main) return { data, styleMap, letterMade };
   zip.file("word/document.xml", fixed);
-  return { data: await zip.generateAsync({ type: "arraybuffer" }), styleMap };
+  return {
+    data: await zip.generateAsync({ type: "arraybuffer" }),
+    styleMap,
+    letterMade,
+  };
 }
 
 // ---------- tables ----------

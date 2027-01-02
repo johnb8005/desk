@@ -195,7 +195,7 @@ describe("Word's headings", () => {
     const mixed =
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>Cap.</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>No liability.</w:t></w:r></w:p>';
     expect(tidy(mixed)).toBe(
-      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0;l240:auto:1.15\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
+      '<w:body><w:p><w:pPr></w:pPr><w:r><w:t xml:space="preserve">\uE002;0;0;l240:auto:1.15;e14:14\uE003</w:t></w:r><w:r><w:rPr><w:b w:val="0"/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007Cap.\uE008</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t>\uE006;8\uE007No liability.\uE008</w:t></w:r></w:p></w:body>',
     );
   });
 
@@ -1573,7 +1573,7 @@ describe("Word's paragraph indents", () => {
       styles,
       readNumbering(""),
     );
-    expect(xml).toContain(";i36:0:-18\uE003");
+    expect(xml).toContain(";i36:0:-18;e10:10\uE003");
     const doc = new DOMParser().parseFromString(
       '<body><p style="margin-left: 36pt; text-indent: -18pt">Term</p></body>',
       "text/html",
@@ -2246,4 +2246,71 @@ test("a band look from a file can't write its own CSS", () => {
   });
   expect(css).not.toContain("display: none");
   expect(css).toContain("font-size: 9pt; color: #000000;");
+});
+
+describe("Word's page length", () => {
+  const html = async (url: URL) =>
+    sanitizeHtml(await docxToHtml(await Bun.file(url).arrayBuffer()));
+  const dom = async (url: URL) =>
+    new DOMParser().parseFromString(
+      `<body>${await html(url)}</body>`,
+      "text/html",
+    ).body;
+
+  test("a Word table has no space under it", async () => {
+    const referral = await dom(REFERRAL);
+    const tables = Array.from(referral.querySelectorAll(":scope > table"));
+    expect(tables.length).toBe(2);
+    for (const table of tables)
+      expect((table as HTMLElement).style.marginBottom).toBe("0pt");
+  });
+
+  test("a list style's items have no space between them, the last its own after", async () => {
+    const list = (await dom(REFERRAL)).querySelector("ul") as HTMLElement;
+    const items = Array.from(list.children) as HTMLElement[];
+    expect(items).toHaveLength(3);
+    for (const item of items) expect(item.style.marginBottom).toBe("0pt");
+    expect(list.style.marginBottom).toBe("10pt");
+  });
+
+  test("a heading's line is measured in its own size, not Letter's", async () => {
+    const heading = Array.from(
+      (await dom(REFERRAL)).querySelectorAll("h2"),
+    ).find((h) => h.textContent === "Recent results") as HTMLElement;
+    expect(heading.style.fontSize).toBe("13pt");
+  });
+
+  test("a blank line is as tall as its paragraph mark's size", async () => {
+    const body = await dom(TAX);
+    const blocks = Array.from(body.children) as HTMLElement[];
+    const note = blocks.findIndex((b) =>
+      b.textContent?.startsWith(
+        "** With maximum transferability between spouses of €43",
+      ),
+    );
+    const blanks = blocks.slice(note + 1, note + 7);
+    expect(blanks.every((b) => !b.textContent?.trim())).toBe(true);
+    for (const blank of blanks) expect(blank.style.fontSize).toBe("8pt");
+    // and text all in Times New Roman is measured in it
+    expect(blocks[note]!.style.fontFamily).toContain("Times New Roman");
+  });
+
+  test("a paragraph mark bigger than its text only lifts the last line", async () => {
+    // The contractor agreement's signature fields: 8pt text, a 9pt mark
+    const clause = Array.from((await dom(FIXTURE)).querySelectorAll("p")).find(
+      (p) => p.getAttribute("style")?.includes("--mark-size"),
+    ) as HTMLElement;
+    expect(clause).toBeDefined();
+    expect(clause.textContent).toMatch(/^\{\w+\}$/);
+    expect(clause.style.getPropertyValue("--mark-size")).toBe("9pt");
+    expect(clause.style.fontSize).toBe("8pt");
+  });
+
+  test("printing doesn't take the small-screen layout", async () => {
+    // A printed A4 page is narrower than 840px, so small-screen rules hit print
+    for (const css of ["../HeaderFooter.css", "../DocumentEditor.css"]) {
+      const text = await Bun.file(new URL(css, import.meta.url)).text();
+      expect(text).not.toMatch(/@media \(max-width: 840px\)/);
+    }
+  });
 });

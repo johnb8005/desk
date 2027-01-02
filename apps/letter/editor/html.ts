@@ -62,6 +62,8 @@ const ALLOWED_STYLES = new Set([
   "--word-line",
   "--word-hanging",
   // A Word list number's own look (bold, its font and size)
+  // A Word paragraph mark bigger than its text (docx.ts importMarkSize)
+  "--mark-size",
   "--number-weight",
   "--number-style",
   "--number-caps",

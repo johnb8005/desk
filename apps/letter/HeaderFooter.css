@@ -72,8 +72,9 @@
   background: #e8eaed;
 }
 
-/* Small screens have no page margins: the bands sit above and below the text */
-@media (max-width: 840px) {
+/* Small screens have no page margins: the bands sit above and below the
+   text. Screen only: a printed A4 page is narrower than 840px too */
+@media screen and (max-width: 840px) {
   .doc-band {
     position: static;
     width: 100%;
@@ -230,6 +231,13 @@
   margin-top: calc(var(--hf-top) - var(--page-margin-top, 94px));
   min-height: calc(var(--page-margin-top, 94px) - var(--hf-top));
   padding-bottom: 8px;
+}
+
+/* In print the text starts right under the letterhead, as in Word */
+@media print {
+  .doc-band-rich.doc-band-header {
+    padding-bottom: 0;
+  }
 }
 
 .doc-band-rich.doc-band-footer {

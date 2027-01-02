@@ -224,6 +224,11 @@ covers:
   stretched every table across the full text width from the margin. Width
   and centring survive saving as Word, and a table's indent from the
   margin (w:tblInd) is read and saved the same way.
+- Its length: 4 pages, as in Word. Before the fix it printed on 5. Letter
+  added 8pt under every table, where Word adds none. Its blank lines were
+  as tall as 11pt text where their paragraph marks are 8pt. And lines of
+  Times New Roman text were measured in the body font too, so each one was
+  a little taller.
 
 ## city-population-table.xlsx
 
@@ -307,7 +312,13 @@ covers:
 - The later pages' one-line header and page number in Calibri, as the file
   sets, on screen, in print and saved back to Word. Before the fix they
   were Letter's grey 9pt Arial.
-- Not yet: heading colours set by the style.
+- Its length: one page, as in Word. Before the fix it printed on two.
+  Letter added 8pt under each table and 2pt between the medication list's
+  items, where Word's List Bullet style adds none ("don't add space
+  between paragraphs of the same style") and 10pt after the last. The
+  13pt headings had lines as tall as Letter's 16pt ones. In print the
+  letterhead also took 18pt more below it, from the small-screen layout
+  (a printed A4 page is narrower than 840px) and the band's own padding.
 
 ## invoice-template.xlsx
 
@@ -432,6 +443,10 @@ What it checks:
   Calibri, but Letter used its own Arial, so the labels and empty lines
   were in Arial. Letter now takes Calibri as the document's font (since the
   default font daily) and saves it as the file's default.
+- Its 10pt lines (Word's size for a file with no styles): each line is now
+  as tall as 10pt text, where Letter made it as tall as its own 11pt.
+  LibreOffice prints a file with no styles in 12pt, so its copy runs
+  longer than Letter's and Word's.
 
 ## clinic-rota.xlsx
 
@@ -522,8 +537,12 @@ What it checks:
   as Word writes it as the default font.
 - The footer's "|" in 8pt Times New Roman, as the file sets, where Letter
   used its grey 9pt Arial. It saves back to Word the same way.
-- Not yet: the document's default size (12pt). Letter keeps its own 11pt
-  for text with no size of its own, so empty lines are a little short.
+- Blank lines as tall as their paragraph marks' size, which Word uses for
+  an empty paragraph, where Letter used its own 11pt.
+- Not yet: the document's default size (12pt) for text with no size of its
+  own. Lines also wrap a little differently from LibreOffice's (clause 1.3
+  fits on one line in Letter), so Letter prints 14 pages where LibreOffice
+  prints 17.
 
 ## monthly-cash-flow.xlsx
 
@@ -644,9 +663,11 @@ What it checks:
 - Paragraphs in heading styles ("VISA APPLICATION FORM", "Attach photo
   here") are black, as their styles leave them, not Letter's grey for
   small headings.
+- The space under its tables and its blank lines as Word sets them (see
+  the tax cases). Page 1 now ends 31pt below LibreOffice's, not 173pt.
 - Not yet: rows are still taller than Word's where the form joins cells
-  down a column (section 11 against 12 to 16), and the footnote mark shows
-  in the letterhead.
+  down a column (section 11 against 12 to 16), so it still prints on 3
+  pages, not 2. The footnote mark shows in the letterhead.
 
 ## clinic-report.docx
 
@@ -729,6 +750,9 @@ What it checks:
   cm either side) since the spacing daily.
 - Calibri, its Normal style's font, for text with no font of its own,
   where Letter used Arial.
+- No space under its tables, as in Word. Before the fix Letter added 8pt
+  under each, so the page ran 41pt longer than LibreOffice's. It is now
+  within 3pt.
 - Not yet: the style's paragraph spacing and fonts in its parts, and
   diagonal lines.
 
@@ -760,5 +784,8 @@ What it checks:
   saving as Word.
 - Body text with no font of its own in Cambria, the theme's body font, as
   in Word, where Letter used Arial. It saves back as the default font.
+- Its length: headings' lines measured in their own size, not Letter's
+  heading sizes. Before the fix page 1 ran 44pt longer than LibreOffice's;
+  it is now within 3pt.
 - Not yet: the line under the title and under Intense Quote (a style's
   border).
